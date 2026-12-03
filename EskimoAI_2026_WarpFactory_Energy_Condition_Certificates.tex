@@ -1,0 +1,250 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\newcommand{\coloneqq}{\mathrel{:=}}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black,
+  pdftitle={Fixing an Unoriented Causal-Cone Sign Bug and Off-Axis Cherenkov Blind Spots in Numerical Warp-Drive Energy Condition Evaluators},
+  pdfauthor={Robin Anawak (Eskimo AI, Iqaluit, Nunavut, Canada)}
+}
+\sloppy
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\title{\textbf{Fixing an Unoriented Causal-Cone Sign Bug and Off-Axis Cherenkov Blind Spots in Numerical Warp-Drive Energy Condition Evaluators}}
+
+\author{
+  \textbf{Robin Anawak}\\[4pt]
+  \textit{Eskimo AI, Iqaluit, Nunavut, Canada}
+}
+
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+General numerical relativity toolkits such as \texttt{WarpFactory} have recently standardized four-dimensional pointwise auditing of the Null, Weak, Strong, and Dominant Energy Conditions (NEC, WEC, SEC, DEC) across candidate warp-drive spacetimes by sampling discrete shells of null and timelike observers in an Eulerian orthonormal tetrad. In this technical note, we identify and resolve two structural vulnerabilities in discrete observer-shell evaluators, with every proof machine-checked in \texttt{Lean~4.36.0} using zero unproven axioms (\texttt{0} \texttt{sorry}s). First, we show that evaluating the Dominant Energy Condition solely through the Minkowski quadratic norm $\eta_{\hat{\mu}\hat{\nu}}\Upsilon^{\hat{\mu}}\Upsilon^{\hat{\nu}} \le 0$ of the flux vector $\Upsilon^{\hat{\mu}} = -T^{\hat{\mu}}{}_{\hat{\nu}}k^{\hat{\nu}}$ without enforcing future time-orientation $\Upsilon^{\hat{0}} \ge 0$ is invariant under stress-energy sign inversion $T_{\hat{\mu}\hat{\nu}} \mapsto -T_{\hat{\mu}\hat{\nu}}$; consequently, pure exotic negative-energy dust $T_{\hat{\mu}\hat{\nu}} = \operatorname{diag}(-1,0,0,0)$ is misclassified with a strictly positive margin ($+1.0$). We prove over any linearly ordered field via a four-dimensional Lorentzian--Lagrange polynomial identity that enforcing $\Upsilon^{\hat{0}}(k) \ge \|\vec{\Upsilon}(k)\|_2$ on future null rays restores future-cone convexity across all interior timelike observers. Second, we exhibit off-axis ``Cherenkov'' null violations that pass all six coordinate-axis null tests, satisfy the longitudinal Hawking--Ellis discriminant, and evade $100$-ray Fibonacci sphere discretizations ($+4.57\times 10^{-3}$ sampled versus $-3.73\times 10^{-3}$ exact). We replace discrete $1{,}000$-observer loops with exact, quantifier-free algebraic Positivstellensatz certificates covering both single-axis and general three-axis momentum fluxes across all infinitely many four-dimensional causal observers, achieving a $497\times$ vectorized speedup while eliminating discrete-sampling false positives.
+\end{abstract}
+
+%% ============================================================================
+%% AUTHOR'S INTRODUCTORY NOTE
+%% ============================================================================
+\section*{Author's Introductory Note}
+Artificial Intelligence---paired with machine-checked formal verification---has become the great equalizer in modern science and engineering. Rather than lowering standards, formal verification enforces an uncompromising mathematical bar while AI lowers the barrier of entry to the limits of an individual's willingness to learn, engage, and persevere in rigorous inquiry. Together, they challenge traditional institutional and geographic gatekeeping, extending the ability to contribute meaningfully to frontier research and technology to the most remote corners of the planet. Let this small addition to scientific discourse serve as a proof of concept for world-class scientific and technological research and development in the Arctic. \emph{Silicon Valley, New York, London, Shenzhen, Krak\'{o}w, Iqaluit.}
+%% ============================================================================
+
+\section{Introduction}
+
+Over the past three decades, the mathematical assessment of warp-drive spacetimes within General Relativity has progressed from Alcubierre's symmetric unit-lapse shift bubble~\cite{Alcubierre1994} to general $3+1$ Arnowitt--Deser--Misner (ADM) no-go theorems~\cite{Santiago2022} and positive-ADM-mass subluminal matter shells~\cite{Bobrick2021,Fuchs2024}. Because coordinate-frame stress-energy components $T_{\mu\nu}$ can mask energy-condition violations seen by boosted observers, Helmerich \emph{et al.}~\cite{Helmerich2024} introduced the open-source numerical toolkit \texttt{WarpFactory}, which projects $T_{\mu\nu} = \frac{c^4}{8\pi G}(R_{\mu\nu} - \frac{1}{2}R g_{\mu\nu})$ into an Eulerian orthonormal tetrad $e^{\mu}{}_{\hat{a}}$ ($g_{\mu\nu}e^{\mu}{}_{\hat{a}}e^{\nu}{}_{\hat{b}} = \eta_{\hat{a}\hat{b}}$, $\eta_{\hat{a}\hat{b}} = \operatorname{diag}(-1,1,1,1)$) and evaluates pointwise contractions across discrete shells of $N_{\text{ang}} = 100$ angular directions and $N_{\text{boost}} = 10$ timelike boost magnitudes ($1{,}000$ sampled observers per spacetime grid point).
+
+As numerical searches move toward automated optimization of subluminal positive-density warp shells~\cite{Fuchs2024}, even subtle sign or angular-discretization blind spots inside an energy-condition evaluator act as adversarial traps: any numerical optimizer minimizing energy-condition violations will preferentially steer metric parameters directly into evaluator blind spots.
+
+In this note, we report two exact algebraic defects in standard discrete observer-shell implementations and provide closed-form, machine-checked replacements:
+\begin{enumerate}
+  \item \textbf{Unoriented Double-Cone DEC False Positives (Section~\ref{sec:dec}):} Testing whether $\Upsilon^{\hat{\mu}} = -T^{\hat{\mu}}{}_{\hat{\nu}} k^{\hat{\nu}}$ is causal via $\eta_{\hat{\mu}\hat{\nu}}\Upsilon^{\hat{\mu}}\Upsilon^{\hat{\nu}} \le 0$ without checking $\Upsilon^{\hat{0}} \ge 0$ conflates the future causal cone $\mathcal{C}^+$ with the past causal cone $\mathcal{C}^-$, scoring pure negative-mass dust $T_{\hat{\mu}\hat{\nu}} = \operatorname{diag}(-1,0,0,0)$ as $+1.0$ (\texttt{PASS}). Theorem~\ref{thm:convex} proves over any linearly ordered field that the future-oriented margin $\Upsilon^{\hat{0}}(k) - \|\vec{\Upsilon}(k)\|_2 \ge 0$ restores exact cone convexity.
+  \item \textbf{Off-Axis Cherenkov Null Blind Spots \& Quantifier-Free Certificates (Section~\ref{sec:cherenkov}):} Strongly anisotropic spatial pressures coupled to momentum flux create narrow off-axis null violation cones missed by coordinate-axis checks and finite $100$-ray Fibonacci spheres (Theorem~\ref{thm:skew}). Theorems~\ref{thm:single} and~\ref{thm:three} provide quantifier-free Positivstellensatz certificates over all infinitely many four-dimensional causal observers in $O(1)$ arithmetic operations per voxel ($497\times$ faster than $1{,}000$-ray loops).
+\end{enumerate}
+All five theorems are formally verified in \texttt{Lean~4.36.0}~\cite{Moura2021} in the companion file \texttt{EnergyConditionCertificates.lean} with zero external dependencies and zero unproven statements.
+
+\section{Unoriented DEC Sign-Inversion Bug and Future-Cone Repair}
+\label{sec:dec}
+
+Recall~\cite{Hawking1973} that an orthonormal stress-energy tensor $T_{\hat{\mu}\hat{\nu}}$ at event $X$ satisfies the \emph{Dominant Energy Condition} (DEC) if and only if, for every future-directed causal vector $V^{\hat{\mu}} \in \mathcal{C}^+$ ($V^{\hat{0}} > 0$ and $\eta_{\hat{\mu}\hat{\nu}}V^{\hat{\mu}}V^{\hat{\nu}} \le 0$), the energy-momentum flux four-vector
+\begin{equation}
+  \Upsilon^{\hat{\mu}}(V) \coloneqq -T^{\hat{\mu}}{}_{\hat{\nu}} V^{\hat{\nu}}, \qquad T^{\hat{\mu}}{}_{\hat{\nu}} = \eta^{\hat{\mu}\hat{\alpha}} T_{\hat{\alpha}\hat{\nu}},
+  \label{eq:upsilon}
+\end{equation}
+is itself \emph{future-directed} causal:
+\begin{equation}
+  \Upsilon^{\hat{0}}(V) \ge 0 \qquad \text{and} \qquad \eta_{\hat{\mu}\hat{\nu}} \Upsilon^{\hat{\mu}}(V)\Upsilon^{\hat{\nu}}(V) = -\bigl(\Upsilon^{\hat{0}}(V)\bigr)^2 + \sum_{i=1}^{3}\bigl(\Upsilon^{\hat{i}}(V)\bigr)^2 \le 0.
+  \label{eq:dec_true}
+\end{equation}
+Because a linear map sends the convex hull of the future null cone $\mathcal{N}^+$ into the convex cone $\mathcal{C}^+$ if and only if it sends every future null generator $k^{\hat{\mu}} = (1, \hat{n})$ ($\|\hat{n}\|_2 = 1$) into $\mathcal{C}^+$, boundary evaluation on $\mathcal{N}^+$ suffices \emph{provided} both conditions in~\eqref{eq:dec_true} are enforced.
+
+In \texttt{WarpFactory} (\texttt{Analyzer/getEnergyConditions.m}, lines~153--190; see also~\cite{Helmerich2024}, Sec.~3.2.4, Eq.~15), the DEC scalar margin is computed over sampled null vectors $\{k_{(a)}\}_{a=1}^{N_{\text{ang}}}$ via
+\begin{equation}
+  d_a = \eta_{\hat{\mu}\hat{\nu}}\Upsilon^{\hat{\mu}}(k_{(a)})\Upsilon^{\hat{\nu}}(k_{(a)}), \qquad
+  s_a = \operatorname{sign}(d_a)\sqrt{|d_a|}, \qquad
+  \Xi_{\text{DEC}}^{\text{unoriented}} = -\max_{a} s_a,
+  \label{eq:wf_dec}
+\end{equation}
+without testing $\Upsilon^{\hat{0}}(k_{(a)}) \ge 0$. Because $d_a$ is a homogeneous quadratic form in $\Upsilon^{\hat{\mu}}$, it is strictly invariant under $T_{\hat{\mu}\hat{\nu}} \mapsto -T_{\hat{\mu}\hat{\nu}}$.
+
+\begin{theorem}[Unoriented DEC Sign-Inversion False Positive; \texttt{thm1a\_unoriented\_dec\_false\_positive}]
+\label{thm:bug}
+Consider pure exotic negative-energy dust $T_{\hat{\mu}\hat{\nu}} = \operatorname{diag}(-1, 0, 0, 0)$ in an Eulerian orthonormal frame. For every future-pointing causal observer $V^{\hat{\mu}} = (v_0, v_1, v_2, v_3)$ with $v_0 \ge 1$:
+\begin{enumerate}
+  \item The Eulerian Weak Energy Condition is strictly violated: $T_{\hat{0}\hat{0}} = -1 < 0$.
+  \item The flux vector $\Upsilon^{\hat{\mu}}(V) = (-v_0, 0, 0, 0)$ is strictly \emph{past-directed} ($\Upsilon^{\hat{0}} = -v_0 < 0$), violating DEC.
+  \item Yet $\eta_{\hat{\mu}\hat{\nu}}\Upsilon^{\hat{\mu}}\Upsilon^{\hat{\nu}} = -v_0^2 < 0$, so the unoriented evaluator~\eqref{eq:wf_dec} assigns every null generator $k_{(a)} = (1,\hat{n}_a)$ the score $s_a = -1$ and reports $\Xi_{\text{DEC}}^{\text{unoriented}} = +1.0 > 0$ (\texttt{PASS}).
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Since $T^{\hat{0}}{}_{\hat{0}} = \eta^{\hat{0}\hat{0}}T_{\hat{0}\hat{0}} = (-1)(-1) = +1$ and all other components vanish, Eq.~\eqref{eq:upsilon} gives $\Upsilon^{\hat{\mu}}(V) = -T^{\hat{\mu}}{}_{\hat{\nu}}V^{\hat{\nu}} = (-v_0, 0, 0, 0)$. Hence $\Upsilon^{\hat{0}} = -v_0 \le -1 < 0$, while $\eta_{\hat{\mu}\hat{\nu}}\Upsilon^{\hat{\mu}}\Upsilon^{\hat{\nu}} = -(-v_0)^2 = -v_0^2 \le -1 < 0$. On unit-energy null rays ($v_0 = 1$), $d_a = -1$, $s_a = -1$, and $\Xi_{\text{DEC}}^{\text{unoriented}} = -(-1) = +1$.
+\end{proof}
+
+Replacing~\eqref{eq:wf_dec} requires checking membership in the \emph{single} future nappes $\mathcal{C}^+$. Notice that the two inequalities in~\eqref{eq:dec_true} combine cleanly into a single signed scalar margin of physicality units (energy density):
+\begin{equation}
+  \Xi_{\text{DEC}}^{\text{oriented}} \coloneqq \inf_{k^{\hat{\mu}} = (1, \hat{n}) \in \mathcal{N}^+} \left(\Upsilon^{\hat{0}}(k) - \sqrt{\bigl(\Upsilon^{\hat{1}}(k)\bigr)^2 + \bigl(\Upsilon^{\hat{2}}(k)\bigr)^2 + \bigl(\Upsilon^{\hat{3}}(k)\bigr)^2}\,\right) \ge 0.
+  \label{eq:dec_repaired}
+\end{equation}
+Whenever $\Upsilon^{\hat{0}}(k) < 0$, $\Xi_{\text{DEC}}^{\text{oriented}} \le \Upsilon^{\hat{0}}(k) < 0$ fails automatically (yielding $-1.0$ on Theorem~\ref{thm:bug}). To guarantee that checking~\eqref{eq:dec_repaired} on null generators suffices for all interior timelike observers $V^{\hat{\mu}}$ over arbitrary ordered fields without invoking analytic square-root continuity, we establish convexity algebraically:
+
+\begin{theorem}[Future Causal Cone Convexity; \texttt{thm1b\_oriented\_future\_cone\_convexity}]
+\label{thm:convex}
+Let $R$ be any linearly ordered field. If $u = (u_0, \vec{u}) \in R^4$ and $v = (v_0, \vec{v}) \in R^4$ satisfy $u_0 \ge 0$, $v_0 \ge 0$, $\|\vec{u}\|_2^2 \le u_0^2$, and $\|\vec{v}\|_2^2 \le v_0^2$, then for all scalars $a, b \ge 0$, their conic combination $w = a u + b v$ satisfies $w_0 \ge 0$ and $\|\vec{w}\|_2^2 \le w_0^2$.
+\end{theorem}
+
+\begin{proof}
+Immediate non-negativity $a u_0 + b v_0 \ge 0$ follows from $a,b,u_0,v_0 \ge 0$. For the spatial norm bound, expanding $(w_0)^2 - \|\vec{w}\|_2^2 = a^2(u_0^2 - \|\vec{u}\|_2^2) + b^2(v_0^2 - \|\vec{v}\|_2^2) + 2ab(u_0 v_0 - \vec{u}\cdot\vec{v})$ reduces the claim to $u_0 v_0 - \vec{u}\cdot\vec{v} \ge 0$. By the exact four-dimensional Lorentzian--Lagrange polynomial identity,
+\begin{equation}
+  (u_0 v_0)^2 - (\vec{u}\cdot\vec{v})^2
+  = (u_0^2 - \|\vec{u}\|_2^2)v_0^2
+  + \|\vec{u}\|_2^2(v_0^2 - \|\vec{v}\|_2^2)
+  + \|\vec{u}\times\vec{v}\|_2^2 \ge 0,
+  \label{eq:lagrange}
+\end{equation}
+where every summand on the right-hand side is a product or sum of squares in $R$. Since $u_0 v_0 \ge 0$, $(u_0 v_0 - \vec{u}\cdot\vec{v})(u_0 v_0 + \vec{u}\cdot\vec{v}) \ge 0$ precludes $\vec{u}\cdot\vec{v} > u_0 v_0$ (which would make both factors strictly positive with negative product on reversal), establishing $\vec{u}\cdot\vec{v} \le u_0 v_0$ and hence $\|\vec{w}\|_2^2 \le w_0^2$.
+\end{proof}
+
+\section{Off-Axis Cherenkov Blind Spots and Exact All-Observer Certificates}
+\label{sec:cherenkov}
+
+Even for NEC and WEC, where time orientation of the input observer $V^{\hat{0}} > 0$ is fixed in advance, evaluating $Q(V) \coloneqq T_{\hat{\mu}\hat{\nu}}V^{\hat{\mu}}V^{\hat{\nu}}$ on discrete angular grids or principal axes can fail whenever strong longitudinal pressure $p_1$ coexists with momentum flux $f_1 = -T_{\hat{0}\hat{1}}$ and lower transverse pressures $p_2, p_3$. Diagonalizing the symmetric $3\times 3$ spatial stress block $T_{\hat{i}\hat{j}} = R \operatorname{diag}(p_1, p_2, p_3) R^{\mathsf{T}}$ yields
+\begin{equation}
+  Q(v_0, \vec{v}) = \rho v_0^2 - 2(\vec{f}\cdot\vec{v})v_0 + p_1 v_1^2 + p_2 v_2^2 + p_3 v_3^2, \qquad v_1^2 + v_2^2 + v_3^2 \le v_0^2.
+  \label{eq:qform}
+\end{equation}
+
+\begin{theorem}[Off-Axis Cherenkov Null Violation; \texttt{thm2a\_skew\_cherenkov\_null\_violation}]
+\label{thm:skew}
+Let $\rho = 0$, $p_1 = 4$, $p_2 = p_3 = 0$, and $\vec{f} = (2, 0, 0)$. Then:
+\begin{enumerate}
+  \item Every coordinate-axis null ray $k = (1, \pm\hat{e}_i)$ satisfies $Q(k) \ge 0$ ($Q(1,\pm 1,0,0) \in \{0, 8\}$, $Q(1,0,\pm 1,0) = Q(1,0,0,\pm 1) = 0$).
+  \item The longitudinal Hawking--Ellis Type~I discriminant is non-negative: $(\rho + p_1)^2 - 4 f_1^2 = 16 - 16 = 0 \ge 0$.
+  \item Nevertheless, along the off-axis rational Pythagorean null ray $k^{\hat{\mu}} = (5, 3, 4, 0)$ ($5^2 = 3^2 + 4^2$), $Q(k) = -2(2)(5)(3) + 4(3^2) = -24 < 0$ ($-0.96$ normalized to $k^{\hat{0}}=1$, with global minimum $-1.0$ at $\cos\theta^* = \frac{1}{2}$).
+\end{enumerate}
+\end{theorem}
+
+More critically for numerical relativity, when $p_1 \gg |\rho| \sim |p_\perp|$, the violating Cherenkov cone around $\cos\theta^* = f_1 / (p_1 - p_\perp)$ narrows to angular width $\Delta\theta \sim O\bigl((p_1 - p_\perp)^{-1/2}\bigr)$ and slips completely between the rays of a standard $N_{\text{ang}} = 100$ Fibonacci sphere. For instance, at $(\rho, p_1, p_2, p_3, f_1) = (1.0, 120.0, -0.96, -0.96, 2.30)$, \texttt{WarpFactory}'s $100$-ray Fibonacci shell reports $+4.568\times 10^{-3} > 0$ (\texttt{PASS}), missing the analytic Cherenkov violation $\Xi_{\text{NEC}} = 1.0 - 0.96 - \frac{2.30^2}{120.96} = -3.733\times 10^{-3} < 0$ (\texttt{FAIL}).
+
+We eliminate discrete observer loops entirely via exact Positivstellensatz certificates:
+
+\begin{theorem}[Single-Flux All-Observer WEC/NEC Certificate; \texttt{thm2b\_single\_axis\_all\_observer\_wec\_certificate}]
+\label{thm:single}
+Let $R$ be any linearly ordered field, and let $\vec{f} = (f_1, 0, 0)$ align with principal axis $1$. If there exists $\mu \in R$ satisfying
+\begin{equation}
+  0 \le \mu \le \rho, \qquad 0 \le \rho + p_1, \qquad 0 \le \rho - \mu + p_2, \qquad 0 \le \rho - \mu + p_3, \qquad f_1^2 \le \mu(\rho + p_1 - \mu),
+  \label{eq:cert1}
+\end{equation}
+then $Q(v_0, v_1, v_2, v_3) \ge 0$ holds for \emph{every} four-dimensional causal observer $v_1^2 + v_2^2 + v_3^2 \le v_0^2$. Analytically over $\mathbb{R}$, choosing the closed-form optimal witness
+\begin{equation}
+  \mu^* = \operatorname{clip}\!\left(\frac{\rho + p_1}{2},\; 0,\; \min(\rho,\, \rho + \min(p_2, p_3))\right)
+  \label{eq:mustar}
+\end{equation}
+decides~\eqref{eq:cert1} in $O(1)$ operations with zero angular or boost discretization.
+\end{theorem}
+
+\begin{proof}
+When $\mu = 0$, $f_1^2 \le 0 \implies f_1 = 0$, and $Q(v) = \rho(v_0^2 - \|\vec{v}\|_2^2) + \sum_{i=1}^3(\rho + p_i)v_i^2 \ge 0$. When $\mu > 0$, multiplying $Q(v)$ by $\mu$ yields the exact polynomial identity
+\begin{align}
+  \mu Q(v) &= \mu(\rho - \mu)(v_0^2 - v_1^2 - v_2^2 - v_3^2)
+            + \mu(\rho - \mu + p_2)v_2^2
+            + \mu(\rho - \mu + p_3)v_3^2 \nonumber\\
+           &\quad + (\mu v_0 - f_1 v_1)^2
+            + \bigl(\mu(\rho + p_1 - \mu) - f_1^2\bigr)v_1^2 \ge 0.
+  \label{eq:sos1}
+\end{align}
+Dividing by $\mu > 0$ gives $Q(v) \ge 0$ universally. Over $\mathbb{R}$, the concave parabola $g(\mu) = \mu(\rho + p_1 - \mu)$ attains its unique maximum over the feasible interval $[0, \min(\rho, \rho + \min(p_2, p_3))]$ at~\eqref{eq:mustar}.
+\end{proof}
+
+For general rotating or asymmetric spacetimes where $\vec{f} = (f_1, f_2, f_3)$ has non-zero components along all three principal stress axes simultaneously, a four-parameter budget split certifies all causal observers:
+
+\begin{theorem}[Three-Axis Momentum-Flux WEC/NEC Certificate; \texttt{thm3\_three\_axis\_flux\_wec\_certificate}]
+\label{thm:three}
+Over any linearly ordered commutative ring $R$, if $\mu_0 \ge 0$, $\mu_1, \mu_2, \mu_3 > 0$ satisfy
+\begin{equation}
+  \mu_0 + \mu_1 + \mu_2 + \mu_3 \le \rho \qquad \text{and} \qquad f_i^2 \le \mu_i(p_i + \mu_0) \quad (i \in \{1,2,3\}),
+  \label{eq:cert3}
+\end{equation}
+then $Q(v_0, \vec{v}) \ge 0$ holds for every causal observer $v_1^2 + v_2^2 + v_3^2 \le v_0^2$. Moreover, applying the same substitution $T_{\hat{\mu}\hat{\nu}} \mapsto T_{\hat{\mu}\hat{\nu}} - \frac{1}{2}T\eta_{\hat{\mu}\hat{\nu}}$ ($\rho_{\text{SEC}} = \frac{1}{2}(\rho + p_1 + p_2 + p_3)$, $p_{i,\text{SEC}} = \frac{1}{2}(\rho + 2p_i - \sum_j p_j)$, $\vec{f}_{\text{SEC}} = \vec{f}$) certifies the Strong Energy Condition identically.
+\end{theorem}
+
+\begin{proof}
+Decompose $Q(v) = (\rho - \mu_0 - \mu_1 - \mu_2 - \mu_3)v_0^2 + \mu_0(v_0^2 - \|\vec{v}\|_2^2) + \sum_{i=1}^3 q_i$, where $q_i = \mu_i v_0^2 - 2f_i v_0 v_i + (p_i + \mu_0)v_i^2$. Multiplying each $q_i$ by $\mu_i > 0$ gives $\mu_i q_i = (\mu_i v_0 - f_i v_i)^2 + \bigl(\mu_i(p_i + \mu_0) - f_i^2\bigr)v_i^2 \ge 0$, whence $q_i \ge 0$ and $Q(v) \ge 0$.
+\end{proof}
+
+\begin{table}[t]
+\centering
+\caption{Empirical verification and throughput comparison from \texttt{reproduce\_warpfactory\_audit.py} ($N = 5{,}000$ random orthonormal stress-energy tensors on single-thread NumPy).}
+\label{tab:bench}
+\vspace{4pt}
+{\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Diagnostic / Benchmark Case} & \textbf{Discrete Shell} & \textbf{Repaired / Closed-Form} \\
+\midrule
+Exotic dust $T_{\hat{\mu}\hat{\nu}} = \operatorname{diag}(-1,0,0,0)$ DEC & $+1.000000$ (\texttt{PASS} --- bug) & $-1.000000$ (\texttt{FAIL} --- exact) \\
+Pythagorean skew ($\rho{=}0, p_1{=}4, f_1{=}2$) NEC & $0.000000$ (axial check) & $-1.000000$ (exact $\theta^*{=}60^\circ$) \\
+Sharp Cherenkov ($p_1{=}120, p_\perp{=}{-}0.96, f_1{=}2.3$) & $+0.004568$ ($100$-ray \texttt{PASS}) & $-0.003733$ (exact \texttt{FAIL}) \\
+Runtime on $5{,}000$ voxels ($1{,}000$ rays vs.\ Eq.~\eqref{eq:mustar}) & $20.03\text{ ms}$ & $\mathbf{0.040\text{ ms}}$ ($\mathbf{497\times}$ speedup) \\
+Missed violations on $5{,}000$ random tensors & $8$ false passes & $\mathbf{0}$ false passes / $\mathbf{0}$ false fails \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\section{Formal Verification in \texttt{Lean~4} and Reproducibility}
+
+To ensure complete mathematical reliability, all five theorems in this note have been formalized and kernel-verified in \texttt{Lean~4.36.0}~\cite{Moura2021} within the standalone file \texttt{EnergyConditionCertificates.lean} (relying solely on core \texttt{Lean~4} axioms \texttt{[propext, Classical.choice, Quot.sound]} with zero external libraries and zero \texttt{sorry} declarations), accompanied by the minimal NumPy verification script \texttt{reproduce\_warpfactory\_audit.py} summarized in Table~\ref{tab:bench}. Both artifacts are openly available at \url{https://github.com/EskimoAI/warpfactory-energy-cone-certificates} and can be verified in under two seconds via:
+\begin{verbatim}
+  lean EnergyConditionCertificates.lean
+  python3 reproduce_warpfactory_audit.py
+\end{verbatim}
+
+\section*{Acknowledgments and AI Assistance Disclosure}
+
+This work was conducted at Eskimo AI in Iqaluit, Nunavut, Canada. The algebraic counterexamples, closed-form Positivstellensatz certificates, numerical verification script, and standalone \texttt{Lean~4.36.0} formal proofs were developed and verified by the author using Gemini~4~Carbon.
+
+\begin{thebibliography}{9}
+
+\bibitem{Alcubierre1994}
+M.~Alcubierre, ``The warp drive: hyper-fast travel within general relativity,'' \emph{Class.\ Quantum Grav.}\ \textbf{11}, L73--L77 (1994).
+
+\bibitem{Hawking1973}
+S.~W.~Hawking and G.~F.~R.~Ellis, \emph{The Large Scale Structure of Space-Time}, Cambridge University Press, Cambridge (1973).
+
+\bibitem{Bobrick2021}
+A.~Bobrick and G.~Martire, ``Introducing physical warp drives,'' \emph{Class.\ Quantum Grav.}\ \textbf{38}, 105009 (2021), \texttt{arXiv:2102.06824}.
+
+\bibitem{Santiago2022}
+J.~Santiago, S.~Schuster, and M.~Visser, ``Generic warp drives violate the null energy condition,'' \emph{Phys.\ Rev.\ D}\ \textbf{105}, 064038 (2022), \texttt{arXiv:2105.03079}.
+
+\bibitem{Helmerich2024}
+C.~Helmerich, J.~Fuchs, A.~Bobrick, L.~Sellers, B.~Melcher, and G.~Martire, ``Analyzing warp drive spacetimes with Warp Factory,'' \emph{Class.\ Quantum Grav.}\ \textbf{41}, 095009 (2024), \texttt{arXiv:2404.03095}.
+
+\bibitem{Fuchs2024}
+J.~Fuchs, C.~Helmerich, A.~Bobrick, L.~Sellers, B.~Melcher, and G.~Martire, ``Constant velocity physical warp drive solution,'' \emph{Class.\ Quantum Grav.}\ \textbf{41}, 095013 (2024), \texttt{arXiv:2405.02709}.
+
+\bibitem{Moura2021}
+L.~de~Moura and S.~Ullrich, ``The Lean 4 theorem prover and programming language,'' in \emph{Automated Deduction -- CADE 28}, Lecture Notes in Computer Science \textbf{12699}, pp.~625--635, Springer (2021).
+
+\end{thebibliography}
+
+\end{document}
