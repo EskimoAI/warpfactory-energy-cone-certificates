@@ -1,5 +1,7 @@
 # Exact Energy-Condition Certificates & `WarpFactory` Causal-Cone Audit
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24772630.svg)](https://doi.org/10.5281/zenodo.24772630)
+
 Companion `Lean 4.36.0` formal proofs and NumPy verification script for:
 
 > **Fixing an Unoriented Causal-Cone Sign Bug and Off-Axis Cherenkov Blind Spots in Numerical Warp-Drive Energy Condition Evaluators**  

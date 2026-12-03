@@ -212,7 +212,7 @@ Missed violations on $5{,}000$ random tensors & $8$ false passes & $\mathbf{0}$ 
 
 \section{Formal Verification in \texttt{Lean~4} and Reproducibility}
 
-To ensure complete mathematical reliability, all five theorems in this note have been formalized and kernel-verified in \texttt{Lean~4.36.0}~\cite{Moura2021} within the standalone file \texttt{EnergyConditionCertificates.lean} (relying solely on core \texttt{Lean~4} axioms \texttt{[propext, Classical.choice, Quot.sound]} with zero external libraries and zero \texttt{sorry} declarations), accompanied by the minimal NumPy verification script \texttt{reproduce\_warpfactory\_audit.py} summarized in Table~\ref{tab:bench}. Both artifacts are openly available at \url{https://github.com/EskimoAI/warpfactory-energy-cone-certificates} and can be verified in under two seconds via:
+To ensure complete mathematical reliability, all five theorems in this note have been formalized and kernel-verified in \texttt{Lean~4.36.0}~\cite{Moura2021} within the standalone file \texttt{EnergyConditionCertificates.lean} (relying solely on core \texttt{Lean~4} axioms \texttt{[propext, Classical.choice, Quot.sound]} with zero external libraries and zero \texttt{sorry} declarations), accompanied by the minimal NumPy verification script \texttt{reproduce\_warpfactory\_audit.py} summarized in Table~\ref{tab:bench}. Both artifacts are openly archived at \url{https://github.com/EskimoAI/warpfactory-energy-cone-certificates} (permanent Zenodo archive: \href{https://doi.org/10.5281/zenodo.24772630}{\texttt{10.5281/zenodo.24772630}}) and can be verified in under two seconds via:
 \begin{verbatim}
   lean EnergyConditionCertificates.lean
   python3 reproduce_warpfactory_audit.py
